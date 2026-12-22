@@ -1,6 +1,7 @@
 import { InvoiceFormData, InvoiceTotals } from '../types/invoice';
 import { Lang, t } from './translations';
 
+
 export const VAT_RATE = 10;
 
 export const TOURIST_TAX_VAT_RATE = 0;
@@ -70,7 +71,7 @@ export const getVatLines = (
       {
         key: 'touristTax',
         description: `${lang === 'de' ? 'Aufenthaltsabgabe' : tr.touristTax}`,
-        qty: touristTax.nights,
+        qty: num(touristTax.nights) * num(touristTax.persons),
         unit: tr.nightsPers,
         unitPrice: num(touristTax.pricePerNight),
         rate: TOURIST_TAX_VAT_RATE,
