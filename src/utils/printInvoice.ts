@@ -31,11 +31,6 @@ const loadFonts = async (doc: Document): Promise<void> => {
   await doc.fonts.ready;
 };
 
-/**
- * html2canvas рахує позиції літер в iframe, а малює їх шрифтами головної сторінки.
- * Тому однакові шрифти мають бути завантажені в обох документах,
- * інакше між літерами з'являються зайві відступи.
- */
 const ensurePageFonts = async (): Promise<void> => {
   const id = 'invoice-pdf-fonts';
   if (!document.getElementById(id)) {
@@ -46,7 +41,7 @@ const ensurePageFonts = async (): Promise<void> => {
       link.href = FONTS_URL;
       link.onload = () => resolve();
       link.onerror = () => {
-        link.remove(); // наступного разу спробуємо ще раз
+        link.remove(); 
         resolve();
       };
       document.head.appendChild(link);
