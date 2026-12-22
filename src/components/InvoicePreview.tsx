@@ -2,6 +2,7 @@ import React from 'react';
 import { SenderInfo, RecipientInfo, InvoiceMeta, InvoiceFormData, InvoiceTotals } from '../types/invoice';
 import { fmt, formatDate } from '../utils/invoice';
 import { t, Lang } from '../utils/translations';
+import { VatLine, VatGroup, getVatLines, getVatSum, getVatGroups, vatLabels } from '../utils/vat';
 import '../styles/InvoicePreview.scss';
 
 interface HeaderProps {
@@ -73,17 +74,14 @@ const InvoiceAddresses: React.FC<AddressesProps> = ({ sender, recipient, lang })
 };
 
 interface TableProps {
-  form: InvoiceFormData;
-  touristTaxTotal: number;
-  ubernachtungTotal: number;
+  lines: VatLine[];
   lang: Lang;
 }
 
-const InvoiceTable: React.FC<TableProps> = ({ form, touristTaxTotal, ubernachtungTotal, lang }) => {
-  const { touristTax, extraItems } = form;
-  const hasTax = !!(touristTax.nights && touristTax.persons);
+const InvoiceTable: React.FC<TableProps> = ({ lines, lang }) => {
   const tr = t[lang];
-  let pos = 0;
+  const vl = vatLabels[lang];
+  const sum = getVatSum(lines);
 
   return (
     <table className="table">
@@ -93,60 +91,73 @@ const InvoiceTable: React.FC<TableProps> = ({ form, touristTaxTotal, ubernachtun
           <th>{tr.description}</th>
           <th>{tr.qty}</th>
           <th>{tr.unit}</th>
-          <th>{tr.unitPrice}</th>
-          <th>{tr.total}</th>
+          <th className="num">{tr.unitPrice}</th>
+          <th className="num">{vl.vatPercent}</th>
+          <th className="num">{vl.net}</th>
+          <th className="num">{vl.vat}</th>
+          <th className="num">{vl.gross}</th>
         </tr>
       </thead>
       <tbody>
-        {hasTax && (
-          <>
-            <tr>
-              <td className="num">{++pos}</td>
-              <td>{tr.overnight}</td>
-              <td className="num">{touristTax.nights}</td>
-              <td>{tr.nights}</td>
-              <td className="num">
-                {parseFloat(touristTax.price || '0').toFixed(2)}
-              </td>
-              <td className="num">{fmt(ubernachtungTotal)}</td>
-            </tr>
-            <tr>
-              <td className="num">{++pos}</td>
-              <td>{tr.touristTax} {touristTax.persons} {tr.persons}</td>
-              <td className="num">{touristTax.nights}</td>
-              <td>{tr.nightsPers}</td>
-              <td className="num">
-                {parseFloat(touristTax.pricePerNight || '0').toFixed(2)}
-              </td>
-              <td className="num">{fmt(touristTaxTotal)}</td>
-            </tr>
-          </>
-        )}
-        {extraItems
-          .filter(i => i.name)
-          .map(item => {
-            const lineTotal =
-              parseFloat(item.qty || '0') * parseFloat(item.price || '0');
-            return (
-              <tr key={item.id}>
-                <td className="num">{++pos}</td>
-                <td>{item.name}</td>
-                <td className="num">{item.qty}</td>
-                <td>Stk.</td>
-                <td className="num">
-                  {parseFloat(item.price || '0').toFixed(2)}
-                </td>
-                <td className="num">{fmt(lineTotal)}</td>
-              </tr>
-            );
-          })}
-        {pos === 0 && (
+        {lines.map((line, index) => (
+          <tr key={line.key}>
+            <td className="num">{index + 1}</td>
+            <td>{line.description}</td>
+            <td className="num">{line.qty}</td>
+            <td>{line.unit}</td>
+            <td className="num">{line.unitPrice.toFixed(2)}</td>
+            <td className="num">{line.rate.toFixed(1)}%</td>
+            <td className="num">{fmt(line.net)}</td>
+            <td className="num">{fmt(line.vat)}</td>
+            <td className="num">{fmt(line.gross)}</td>
+          </tr>
+        ))}
+        {lines.length === 0 && (
           <tr>
-            <td colSpan={6} className="empty">
+            <td colSpan={9} className="empty">
               {tr.noItems}
             </td>
           </tr>
         )}
+      </tbody>
+      {lines.length > 0 && (
+        <tfoot>
+          <tr className="sumRow">
+            <td colSpan={6}>{vl.sum}</td>
+            <td className="num">{fmt(sum.net)}</td>
+            <td className="num">{fmt(sum.vat)}</td>
+            <td className="num">{fmt(sum.gross)}</td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  );
+};
+
+// ─── VAT summary ──────────────────────────────────────────────────────────────
+
+interface VatSummaryProps {
+  groups: VatGroup[];
+  lang: Lang;
+}
+
+const InvoiceVatSummary: React.FC<VatSummaryProps> = ({ groups, lang }) => {
+  const vl = vatLabels[lang];
+  if (groups.length === 0) return null;
+
+  return (
+    <table className="vatSummary">
+      <tbody>
+        {groups.map(g => (
+          <tr key={g.rate}>
+            <td>{vl.vat} {g.rate}%</td>
+            <td className="num">{fmt(g.vat)}</td>
+            <td>{vl.net}:</td>
+            <td className="num">{fmt(g.net)}</td>
+            <td>{vl.gross}:</td>
+            <td className="num">{fmt(g.gross)}</td>
+          </tr>
+        ))}
       </tbody>
     </table>
   );
@@ -238,15 +249,18 @@ interface Props {
 
 export const InvoicePreview: React.FC<Props> = ({ form, totals }) => {
   const lang: Lang = (form.meta.language ?? 'de') as Lang;
+  const lines = getVatLines(form, totals, lang);
+  const vatGroups = getVatGroups(lines, totals);
   return(
   <div className="invoice">
     <InvoiceHeader sender={form.sender} meta={form.meta}  lang={lang}/>
     <div className="body">
       <InvoiceAddresses sender={form.sender} recipient={form.recipient} lang={lang} />
       <div className="divider" />
-      <InvoiceTable form={form} touristTaxTotal={totals.touristTaxTotal} ubernachtungTotal={totals.ubernachtungTotal} lang={lang} />
+      <InvoiceTable lines={lines} lang={lang} />
       <InvoiceTotalsBlock totals={totals} discount={form.discount} lang={lang} />
       <InvoiceBankInfo sender={form.sender} />
+      <InvoiceVatSummary groups={vatGroups} lang={lang} />
     </div>
     <InvoiceFooter sender={form.sender} />
   </div>

@@ -1,6 +1,7 @@
 import { InvoiceFormData, InvoiceTotals } from '../types/invoice';
 import { fmt, formatDate } from './invoice';
-import { t } from './translations';
+import { t, Lang } from './translations';
+import { getVatLines, getVatSum, getVatGroups, vatLabels } from './vat';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
@@ -22,11 +23,16 @@ const icons = {
 };
 
 export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals): Promise<void> => {
-  const { sender, recipient, meta, touristTax, extraItems, discount } = form;
-  const tr = t[(meta.language ?? 'de') as 'de' | 'en'];
+  const { sender, recipient, meta, discount } = form;
+  const lang = (meta.language ?? 'de') as Lang;
+  const tr = t[lang];
+  const vl = vatLabels[lang];
+
+  const lines = getVatLines(form, totals, lang);
+  const vatSum = getVatSum(lines);
+  const vatGroups = getVatGroups(lines, totals);
 
   const origin = window.location.origin;
-  let pos = 0;
   const [brushBase64, gothicBase64] = await Promise.all([
     fontToBase64(`${origin}/invoice/fonts/Brush/BrushScriptOpti-Regular.otf`),
     fontToBase64(`${origin}/invoice/fonts/Gothic/SpecialGothic-Regular.ttf`),
@@ -37,47 +43,46 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
       ? recipient.company || '—'
       : recipient.name || '—';
 
-  const hasTax = !!(touristTax.nights && touristTax.persons);
-
   const recipientExtra =
     recipient.type === 'person' && recipient.company
       ? `${recipient.company}<br>` : '';
 
-  const taxRow = hasTax ? `
-    <tr>
-      <td class="l">${++pos}</td>
-      <td class="l">${tr.overnight}</td>
-      <td class="c">${touristTax.nights}</td>
-      <td class="c">${tr.nights}</td>
-      <td class="r">${parseFloat(touristTax.price || '0').toFixed(2)} €</td>
-      <td class="r">${fmt(totals.ubernachtungTotal)}</td>
-    </tr>
-    <tr>
-      <td class="l">${++pos}</td>
-      <td class="l">${tr.touristTax} ${touristTax.persons} ${tr.persons}</td>
-      <td class="c">${touristTax.nights}</td>
-      <td class="c">${tr.nightsPers}</td>
-      <td class="r">${parseFloat(touristTax.pricePerNight || '0').toFixed(2)} €</td>
-      <td class="r">${fmt(totals.touristTaxTotal)}</td>
-    </tr>` : '';
+  const itemRows = lines
+    .map((line, index) => `<tr>
+        <td class="l">${index + 1}</td>
+        <td class="l">${line.description}</td>
+        <td class="c">${line.qty}</td>
+        <td class="c">${line.unit}</td>
+        <td class="r">${line.unitPrice.toFixed(2)} €</td>
+        <td class="r">${line.rate.toFixed(1)}%</td>
+        <td class="r">${fmt(line.net)}</td>
+        <td class="r">${fmt(line.vat)}</td>
+        <td class="r">${fmt(line.gross)}</td>
+      </tr>`)
+    .join('');
 
-  const extraRows = extraItems
-    .filter(i => i.name)
-    .map(item => {
-      const lt = parseFloat(item.qty || '0') * parseFloat(item.price || '0');
-      return `<tr>
-        <td class="l">${++pos}</td>
-        <td>${item.name}</td>
-        <td class="c">${item.qty}</td>
-        <td class="c">${tr.pieces}</td>
-        <td class="r">${parseFloat(item.price || '0').toFixed(2)} €</td>
-        <td class="r">${fmt(lt)}</td>
-      </tr>`;
-    }).join('');
+  const sumRow = lines.length > 0
+    ? `<tr class="sum-row">
+        <td class="l" colspan="6">${vl.sum}</td>
+        <td class="r">${fmt(vatSum.net)}</td>
+        <td class="r">${fmt(vatSum.vat)}</td>
+        <td class="r">${fmt(vatSum.gross)}</td>
+      </tr>` : '';
 
-  const hasRows = hasTax || extraItems.some(i => i.name);
-  const emptyRow = !hasRows
-    ? `<tr><td colspan="6" class="empty">${tr.noItems}</td></tr>` : '';
+  const emptyRow = lines.length === 0
+    ? `<tr><td colspan="9" class="empty">${tr.noItems}</td></tr>` : '';
+
+  const vatSummary = vatGroups.length > 0
+    ? `<table class="vat-summary"><tbody>${vatGroups
+        .map(g => `<tr>
+          <td>${vl.vat} ${g.rate}%</td>
+          <td class="r">${fmt(g.vat)}</td>
+          <td>${vl.net}:</td>
+          <td class="r">${fmt(g.net)}</td>
+          <td>${vl.gross}:</td>
+          <td class="r">${fmt(g.gross)}</td>
+        </tr>`)
+        .join('')}</tbody></table>` : '';
 
   const summaryRows = totals.discountVal > 0
     ? `<div class="s-line"><span>${tr.subtotal}:</span><span>${fmt(totals.subtotal)}</span></div>
@@ -126,6 +131,14 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
   tbody tr{border-bottom:1px solid #ebebeb;}
   td{font-size:12px;color:#333;padding:9px 0;text-align:left;}
   td.c{text-align:center;}td.r{text-align:right;}td.l{text-align:left;}
+  .items th,.items td{padding-left:4px;padding-right:4px;}
+  .items th{letter-spacing:.03em;white-space:nowrap;}
+  .items td{font-size:11px;}
+  .items td.r,.items td.c{white-space:nowrap;}
+  .items .sum-row td{background:#eee;font-weight:700;color:#1e2d45;}
+  .vat-summary{width:auto;margin-top:16px;}
+  .vat-summary td{font-size:11px;padding:5px 10px;border:1px solid #ebebeb;white-space:nowrap;}
+  .vat-summary tr:first-child td{background:#eee;}
   .empty{text-align:center!important;color:#bbb;font-style:italic;}
   .summary{display:flex;justify-content:flex-end;margin-top:20px;padding-top:14px;border-top:1.5px solid #ccc;}
   .summary-inner{width:240px;}
@@ -186,7 +199,7 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
         <div class="info-val">${recipientExtra}${recipient.address || ''}<br>${recipient.city}</div>
       </div>
     </div>
-    <table>
+    <table class="items">
       <thead>
         <tr>
           <th class="l">${tr.pos}</th>
@@ -194,10 +207,13 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
           <th class="c">${tr.qty}</th>
           <th class="c">${tr.unit}</th>
           <th class="r">${tr.unitPrice}</th>
-          <th class="r">${tr.total}</th>
+          <th class="r">${vl.vatPercent}</th>
+          <th class="r">${vl.net}</th>
+          <th class="r">${vl.vat}</th>
+          <th class="r">${vl.gross}</th>
         </tr>
       </thead>
-      <tbody>${taxRow}${extraRows}${emptyRow}</tbody>
+      <tbody>${itemRows}${sumRow}${emptyRow}</tbody>
     </table>
     <div class="summary">
       <div class="summary-inner">
@@ -215,6 +231,7 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
       <div class="bank-line">IBAN: ${sender.iban}</div>
       <div class="bank-line">BIC: ${sender.bic}</div>
     </div>
+    ${vatSummary}
   </div>
   <div class="ftr">
     <div class="ftr-item">
