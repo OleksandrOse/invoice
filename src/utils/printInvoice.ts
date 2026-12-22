@@ -16,6 +16,45 @@ const fontToBase64 = async (url: string): Promise<string> => {
   return btoa(binary);
 };
 
+const FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@400;500;700&display=swap';
+
+const FONT_FACES = [
+  "400 12px 'DM Sans'",
+  "500 12px 'DM Sans'",
+  "700 12px 'DM Sans'",
+  "400 38px 'Playfair Display'",
+];
+
+const loadFonts = async (doc: Document): Promise<void> => {
+  await Promise.all(FONT_FACES.map(f => doc.fonts.load(f).catch(() => [])));
+  await doc.fonts.ready;
+};
+
+/**
+ * html2canvas рахує позиції літер в iframe, а малює їх шрифтами головної сторінки.
+ * Тому однакові шрифти мають бути завантажені в обох документах,
+ * інакше між літерами з'являються зайві відступи.
+ */
+const ensurePageFonts = async (): Promise<void> => {
+  const id = 'invoice-pdf-fonts';
+  if (!document.getElementById(id)) {
+    await new Promise<void>(resolve => {
+      const link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href = FONTS_URL;
+      link.onload = () => resolve();
+      link.onerror = () => {
+        link.remove(); // наступного разу спробуємо ще раз
+        resolve();
+      };
+      document.head.appendChild(link);
+    });
+  }
+  await loadFonts(document);
+};
+
 const icons = {
   phone: `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 10.8a19.79 19.79 0 01-3.07-8.68A2 2 0 012 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/></svg>`,
   email: `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
@@ -36,6 +75,7 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
   const [brushBase64, gothicBase64] = await Promise.all([
     fontToBase64(`${origin}/invoice/fonts/Brush/BrushScriptOpti-Regular.otf`),
     fontToBase64(`${origin}/invoice/fonts/Gothic/SpecialGothic-Regular.ttf`),
+    ensurePageFonts(),
   ]);
 
   const recipientName =
@@ -104,10 +144,10 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
 <head>
 <meta charset="UTF-8"/>
 <meta name="format-detection" content="telephone=no, email=no, address=no"/>
+<link rel="stylesheet" href="${FONTS_URL.replace(/&/g, '&amp;')}"/>
 <style>
   @font-face{font-family:'Brush';src:url('data:font/otf;base64,${brushBase64}') format('opentype');}
   @font-face{font-family:'Gothic';src:url('data:font/ttf;base64,${gothicBase64}') format('truetype');}
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap');
   *{box-sizing:border-box;margin:0;padding:0;}
   body{font-family:'DM Sans',sans-serif;background:#fff;color:#222;width:794px;margin:0;padding:0;text-rendering: optimizeLegibility;-webkit-font-smoothing: antialiased;}
   .page{width:794px;height:1123px;display:flex;flex-direction:column;background:#fff;overflow:hidden;position:relative;}
@@ -155,7 +195,6 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
   .ftr-icon{width:22px;height:22px;border:1.5px solid rgba(255,255,255,.3);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
   .currency {
     white-space: nowrap;
-    letter-spacing: 0.04em;
   }
   .footer-address {
     color: rgba(255,255,255,.6);
@@ -273,7 +312,7 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
       try {
         const doc = iframe.contentDocument!;
 
-        try { await doc.fonts.ready; } catch {}
+        try { await loadFonts(doc); } catch {}
 
         await new Promise(r => setTimeout(r, 800));
 
