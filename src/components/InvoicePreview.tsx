@@ -92,9 +92,6 @@ const InvoiceTable: React.FC<TableProps> = ({ lines, lang }) => {
           <th>{tr.qty}</th>
           <th>{tr.unit}</th>
           <th className="num">{tr.unitPrice}</th>
-          <th className="num">{vl.vatPercent}</th>
-          <th className="num">{vl.net}</th>
-          <th className="num">{vl.vat}</th>
           <th className="num">{vl.gross}</th>
         </tr>
       </thead>
@@ -106,15 +103,12 @@ const InvoiceTable: React.FC<TableProps> = ({ lines, lang }) => {
             <td className="num">{line.qty}</td>
             <td>{line.unit}</td>
             <td className="num">{line.unitPrice.toFixed(2)}</td>
-            <td className="num">{line.rate.toFixed(1)}%</td>
-            <td className="num">{fmt(line.net)}</td>
-            <td className="num">{fmt(line.vat)}</td>
             <td className="num">{fmt(line.gross)}</td>
           </tr>
         ))}
         {lines.length === 0 && (
           <tr>
-            <td colSpan={9} className="empty">
+            <td colSpan={6} className="empty">
               {tr.noItems}
             </td>
           </tr>
@@ -123,9 +117,7 @@ const InvoiceTable: React.FC<TableProps> = ({ lines, lang }) => {
       {lines.length > 0 && (
         <tfoot>
           <tr className="sumRow">
-            <td colSpan={6}>{vl.sum}</td>
-            <td className="num">{fmt(sum.net)}</td>
-            <td className="num">{fmt(sum.vat)}</td>
+            <td colSpan={5}>{vl.sum}</td>
             <td className="num">{fmt(sum.gross)}</td>
           </tr>
         </tfoot>

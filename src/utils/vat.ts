@@ -69,7 +69,7 @@ export const getVatLines = (
       },
       {
         key: 'touristTax',
-        description: `${tr.touristTax} ${touristTax.persons} ${tr.persons}`,
+        description: `${lang === 'de' ? 'Aufenthaltsabgabe' : tr.touristTax} ${touristTax.persons} ${tr.persons}`,
         qty: touristTax.nights,
         unit: tr.nightsPers,
         unitPrice: num(touristTax.pricePerNight),

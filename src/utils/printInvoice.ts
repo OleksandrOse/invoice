@@ -93,24 +93,19 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
         <td class="l">${line.description}</td>
         <td class="c">${line.qty}</td>
         <td class="c">${line.unit}</td>
-        <td class="r">${line.unitPrice.toFixed(2)} €</td>
-        <td class="r">${line.rate.toFixed(1)}%</td>
-        <td class="r">${fmt(line.net)}</td>
-        <td class="r">${fmt(line.vat)}</td>
+        <td class="r">${fmt(line.unitPrice)}</td>
         <td class="r">${fmt(line.gross)}</td>
       </tr>`)
     .join('');
 
   const sumRow = lines.length > 0
     ? `<tr class="sum-row">
-        <td class="l" colspan="6">${vl.sum}</td>
-        <td class="r">${fmt(vatSum.net)}</td>
-        <td class="r">${fmt(vatSum.vat)}</td>
+        <td class="l" colspan="5">${vl.sum}</td>
         <td class="r">${fmt(vatSum.gross)}</td>
       </tr>` : '';
 
   const emptyRow = lines.length === 0
-    ? `<tr><td colspan="9" class="empty">${tr.noItems}</td></tr>` : '';
+    ? `<tr><td colspan="6" class="empty">${tr.noItems}</td></tr>` : '';
 
   const vatSummary = vatGroups.length > 0
     ? `<table class="vat-summary"><tbody>${vatGroups
@@ -246,9 +241,6 @@ export const printInvoice = async (form: InvoiceFormData, totals: InvoiceTotals)
           <th class="c">${tr.qty}</th>
           <th class="c">${tr.unit}</th>
           <th class="r">${tr.unitPrice}</th>
-          <th class="r">${vl.vatPercent}</th>
-          <th class="r">${vl.net}</th>
-          <th class="r">${vl.vat}</th>
           <th class="r">${vl.gross}</th>
         </tr>
       </thead>
